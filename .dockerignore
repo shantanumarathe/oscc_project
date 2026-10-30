@@ -1,0 +1,10 @@
+.venv/
+venv/
+__pycache__/
+*.pyc
+catboost_info/
+.git/
+.gitignore
+.dockerignore
+evaluation.png
+data/
