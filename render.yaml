@@ -51,3 +51,20 @@ services:
     envVars:
       - key: PYTHON_VERSION
         value: "3.11.9"
+
+  - type: web
+    name: oscc-website
+    runtime: static
+    buildCommand: python3 website/build_config.py
+    staticPublishPath: website
+    envVars:
+      - key: INPUT_API_URL
+        fromService:
+          type: web
+          name: oscc-input-api
+          envVarKey: RENDER_EXTERNAL_URL
+      - key: OUTPUT_API_URL
+        fromService:
+          type: web
+          name: oscc-output-api
+          envVarKey: RENDER_EXTERNAL_URL
