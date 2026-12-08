@@ -7,3 +7,6 @@ catboost
 shap
 streamlit
 joblib
+starlette
+uvicorn
+requests

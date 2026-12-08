@@ -1,0 +1,53 @@
+services:
+  - type: web
+    name: oscc-output-api
+    runtime: python
+    plan: free
+    buildCommand: pip install -r requirements.txt
+    startCommand: python output_api.py
+    healthCheckPath: /health
+    envVars:
+      - key: PYTHON_VERSION
+        value: "3.11.9"
+      - key: CORS_ORIGINS
+        value: "*"
+      - key: OSCC_DB_PATH
+        value: /tmp/predictions.db
+
+  - type: web
+    name: oscc-input-api
+    runtime: python
+    plan: free
+    buildCommand: pip install -r requirements.txt
+    startCommand: python input_api.py
+    healthCheckPath: /health
+    envVars:
+      - key: PYTHON_VERSION
+        value: "3.11.9"
+      - key: CORS_ORIGINS
+        value: "*"
+      - key: SYNC_TO_OUTPUT_API
+        value: "true"
+      - key: OSCC_DB_PATH
+        value: /tmp/predictions.db
+      - key: OUTPUT_API_BASE_URL
+        fromService:
+          type: web
+          name: oscc-output-api
+          envVarKey: RENDER_EXTERNAL_URL
+      - key: OUTPUT_API_INTERNAL_URL
+        fromService:
+          type: web
+          name: oscc-output-api
+          envVarKey: RENDER_EXTERNAL_URL
+
+  - type: web
+    name: oscc-screening-ui
+    runtime: python
+    plan: free
+    buildCommand: pip install -r requirements.txt
+    startCommand: streamlit run app.py --server.port=$PORT --server.address=0.0.0.0
+    healthCheckPath: /_stcore/health
+    envVars:
+      - key: PYTHON_VERSION
+        value: "3.11.9"

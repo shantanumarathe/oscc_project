@@ -17,3 +17,6 @@ catboost_info/
 # OS files
 .DS_Store
 Thumbs.db
+
+# API prediction store
+predictions.db*

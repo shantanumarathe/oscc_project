@@ -6,5 +6,7 @@ catboost_info/
 .git/
 .gitignore
 .dockerignore
+.env
+predictions.db*
 evaluation.png
 data/

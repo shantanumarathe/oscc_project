@@ -9,3 +9,56 @@ services:
     restart: unless-stopped
     environment:
       - PYTHONUNBUFFERED=1
+
+  input-api:
+    build: .
+    container_name: oscc-input-api
+    command: ["python", "input_api.py"]
+    ports:
+      - "8001:8001"
+    restart: unless-stopped
+    volumes:
+      - oscc_storage:/app/storage
+    environment:
+      - PYTHONUNBUFFERED=1
+      - INPUT_API_HOST=0.0.0.0
+      - INPUT_API_PORT=8001
+      - OSCC_DB_PATH=/app/storage/predictions.db
+      - OUTPUT_API_BASE_URL=${OUTPUT_API_BASE_URL:-http://localhost:8002}
+      - OUTPUT_API_INTERNAL_URL=http://output-api:8002
+      - TARGET_WEBSITE_URL=${TARGET_WEBSITE_URL:-}
+      - CORS_ORIGINS=${CORS_ORIGINS:-*}
+      - API_KEY=${API_KEY:-}
+    healthcheck:
+      test: ["CMD", "curl", "--fail", "http://localhost:8001/health"]
+      interval: 30s
+      timeout: 10s
+      start_period: 10s
+      retries: 3
+
+  output-api:
+    build: .
+    container_name: oscc-output-api
+    command: ["python", "output_api.py"]
+    ports:
+      - "8002:8002"
+    restart: unless-stopped
+    volumes:
+      - oscc_storage:/app/storage
+    environment:
+      - PYTHONUNBUFFERED=1
+      - OUTPUT_API_HOST=0.0.0.0
+      - OUTPUT_API_PORT=8002
+      - OSCC_DB_PATH=/app/storage/predictions.db
+      - TARGET_WEBSITE_URL=${TARGET_WEBSITE_URL:-}
+      - CORS_ORIGINS=${CORS_ORIGINS:-*}
+      - API_KEY=${API_KEY:-}
+    healthcheck:
+      test: ["CMD", "curl", "--fail", "http://localhost:8002/health"]
+      interval: 30s
+      timeout: 10s
+      start_period: 10s
+      retries: 3
+
+volumes:
+  oscc_storage:
