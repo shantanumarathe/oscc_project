@@ -1,8 +1,10 @@
 (() => {
   "use strict";
 
-  const SETTINGS_KEY = "oscc_clinical_prediction_settings_v1";
-  const TABLE_NAME = "oral_clinical_assessments";
+  const SETTINGS_KEY = "oscc_clinical_prediction_settings_v2";
+  const PATIENTS_TABLE = "patients";
+  const ASSESSMENTS_TABLE = "oral_clinical_assessments";
+  const LESION_BUCKET = "lesion-images";
 
   // Exact 63 input features expected by features.py / api_store.py (model.joblib)
   const MODEL_YESNO_FIELDS = [
@@ -34,26 +36,47 @@
     "inter_incisal_distance_mm", "affected_teeth",
   ];
 
-  // All 11 clinical sections covering every column in public.oral_clinical_assessments
-  // except database-generated `id` and `created_at`.
+  // Fields from public.patients rendered in the Patient Profile card (read-only)
+  const PATIENT_PROFILE_FIELDS = [
+    { name: "patient_id", label: "Patient ID" },
+    { name: "patient_name", label: "Patient Name" },
+    { name: "aadhar_number", label: "Aadhar Number" },
+    { name: "phone", label: "Phone" },
+    { name: "email", label: "Email" },
+    { name: "age", label: "Age" },
+    { name: "sex", label: "Sex" },
+    { name: "religion", label: "Religion" },
+    { name: "occupation", label: "Occupation" },
+    { name: "residence", label: "Residence" },
+    { name: "marital_status", label: "Marital Status" },
+    { name: "guardian_name", label: "Guardian Name" },
+    { name: "guardian_phone", label: "Guardian Phone" },
+    { name: "created_at", label: "Registered At", format: "datetime" },
+    { name: "address", label: "Address", full: true },
+  ];
+
+  // All 11 sections covering every clinical/assessment column in public.oral_clinical_assessments
+  // (including bleeding_disorders, tooth_powder, lesion_image) plus assessment metadata.
   const CLINICAL_SECTIONS = [
     {
       id: "demographics",
       number: 1,
       title: "Patient Demographic Details",
       fields: [
-        { name: "patient_id", label: "Patient ID", type: "text", required: true, maxLength: 100 },
-        { name: "patient_name", label: "Patient Name", type: "text", required: true, maxLength: 255 },
-        { name: "opd_number", label: "OPD Number", type: "text", required: true, maxLength: 100 },
-        { name: "age", label: "Age (years)", type: "number", required: true, integer: true, min: 1, max: 120 },
-        { name: "sex", label: "Sex", type: "select", required: true, options: ["Male", "Female", "Other"] },
-        { name: "religion", label: "Religion", type: "text", maxLength: 50 },
-        { name: "occupation", label: "Occupation", type: "text", maxLength: 255 },
-        { name: "residence", label: "Residence", type: "select", options: ["Rural", "Urban", "Semi-Urban"] },
-        { name: "marital_status", label: "Marital Status", type: "select", options: ["Married", "Single", "Unmarried", "Widowed", "Divorced"] },
-        { name: "patient_location", label: "Patient Location", type: "text" },
-        { name: "latitude", label: "Latitude", type: "number", step: "0.0000001" },
-        { name: "longitude", label: "Longitude", type: "number", step: "0.0000001" },
+        { name: "id", label: "Assessment Record ID" },
+        { name: "created_at", label: "Assessment Timestamp", format: "datetime" },
+        { name: "patient_id", label: "Patient ID" },
+        { name: "patient_name", label: "Patient Name" },
+        { name: "opd_number", label: "OPD Number" },
+        { name: "age", label: "Age (years)" },
+        { name: "sex", label: "Sex" },
+        { name: "religion", label: "Religion" },
+        { name: "occupation", label: "Occupation" },
+        { name: "residence", label: "Residence" },
+        { name: "marital_status", label: "Marital Status" },
+        { name: "patient_location", label: "Patient Location" },
+        { name: "latitude", label: "Latitude" },
+        { name: "longitude", label: "Longitude" },
       ],
     },
     {
@@ -61,13 +84,13 @@
       number: 2,
       title: "Smoking Habits",
       fields: [
-        { name: "smoking", label: "Smoking", type: "yesno", required: true },
-        { name: "cigarette_smoking", label: "Cigarette Smoking", type: "yesno" },
-        { name: "bidi_smoking", label: "Bidi Smoking", type: "yesno" },
-        { name: "reverse_smoking", label: "Reverse Smoking", type: "yesno" },
-        { name: "electronic_cigarette", label: "Electronic Cigarette", type: "yesno" },
-        { name: "smoking_duration_years", label: "Smoking Duration (years)", type: "number", integer: true, min: 0 },
-        { name: "smoking_frequency_per_day", label: "Smoking Frequency / Day", type: "number", integer: true, min: 0 },
+        { name: "smoking", label: "Smoking" },
+        { name: "cigarette_smoking", label: "Cigarette Smoking" },
+        { name: "bidi_smoking", label: "Bidi Smoking" },
+        { name: "reverse_smoking", label: "Reverse Smoking" },
+        { name: "electronic_cigarette", label: "Electronic Cigarette" },
+        { name: "smoking_duration_years", label: "Smoking Duration (years)" },
+        { name: "smoking_frequency_per_day", label: "Smoking Frequency / Day" },
       ],
     },
     {
@@ -75,16 +98,17 @@
       number: 3,
       title: "Tobacco and Chewing Habits",
       fields: [
-        { name: "any_chewing_habits", label: "Any Chewing Habits", type: "yesno", required: true },
-        { name: "tobacco_chewing", label: "Tobacco Chewing", type: "yesno" },
-        { name: "gutkha", label: "Gutkha", type: "yesno" },
-        { name: "khaini", label: "Khaini", type: "yesno" },
-        { name: "snuff", label: "Snuff", type: "yesno" },
-        { name: "mawa", label: "Mawa", type: "yesno" },
-        { name: "tobacco_containing_tooth_powder", label: "Tobacco-Containing Tooth Powder", type: "select", options: ["No", "Yes", "Danth Manjan"] },
-        { name: "betel_nut_chewing", label: "Betel Nut Chewing", type: "yesno" },
-        { name: "betel_quid_consumption", label: "Betel Quid Consumption", type: "yesno" },
-        { name: "habit_combination", label: "Habit Combination Summary", type: "text" },
+        { name: "any_chewing_habits", label: "Any Chewing Habits" },
+        { name: "tobacco_chewing", label: "Tobacco Chewing" },
+        { name: "gutkha", label: "Gutkha" },
+        { name: "khaini", label: "Khaini" },
+        { name: "snuff", label: "Snuff" },
+        { name: "mawa", label: "Mawa" },
+        { name: "tobacco_containing_tooth_powder", label: "Tobacco-Containing Tooth Powder" },
+        { name: "tooth_powder", label: "Tooth Powder" },
+        { name: "betel_nut_chewing", label: "Betel Nut Chewing" },
+        { name: "betel_quid_consumption", label: "Betel Quid Consumption" },
+        { name: "habit_combination", label: "Habit Combination" },
       ],
     },
     {
@@ -92,10 +116,10 @@
       number: 4,
       title: "Alcohol Consumption",
       fields: [
-        { name: "alcohol", label: "Alcohol Consumption", type: "yesno", required: true },
-        { name: "alcohol_duration_years", label: "Alcohol Duration (years)", type: "number", integer: true, min: 0 },
-        { name: "alcohol_frequency", label: "Alcohol Frequency", type: "select", options: ["None", "Occasional", "Weekly", "Daily"] },
-        { name: "alcohol_quantity", label: "Alcohol Quantity", type: "select", options: ["None", "30 Ml", "60 Ml", "90 Ml+", "180 Ml+"] },
+        { name: "alcohol", label: "Alcohol" },
+        { name: "alcohol_duration_years", label: "Alcohol Duration (years)" },
+        { name: "alcohol_frequency", label: "Alcohol Frequency" },
+        { name: "alcohol_quantity", label: "Alcohol Quantity" },
       ],
     },
     {
@@ -103,13 +127,14 @@
       number: 5,
       title: "Medical and Systemic History",
       fields: [
-        { name: "diabetes_mellitus", label: "Diabetes Mellitus", type: "yesno" },
-        { name: "hypertension", label: "Hypertension", type: "yesno" },
-        { name: "hiv_infection", label: "HIV Infection", type: "yesno" },
-        { name: "tuberculosis", label: "Tuberculosis", type: "yesno" },
-        { name: "bronchial_asthma", label: "Bronchial Asthma", type: "yesno" },
-        { name: "previous_oral_diseases", label: "Previous Oral Diseases", type: "select", options: ["None", "Periodontitis", "Leukoplakia", "OSMF", "Keratosis"] },
-        { name: "other_systemic_diseases", label: "Other Systemic Diseases", type: "text" },
+        { name: "diabetes_mellitus", label: "Diabetes Mellitus" },
+        { name: "hypertension", label: "Hypertension" },
+        { name: "hiv_infection", label: "HIV Infection" },
+        { name: "tuberculosis", label: "Tuberculosis" },
+        { name: "bronchial_asthma", label: "Bronchial Asthma" },
+        { name: "bleeding_disorders", label: "Bleeding Disorders" },
+        { name: "previous_oral_diseases", label: "Previous Oral Diseases" },
+        { name: "other_systemic_diseases", label: "Other Systemic Diseases", full: true },
       ],
     },
     {
@@ -117,15 +142,15 @@
       number: 6,
       title: "Clinical Symptoms",
       fields: [
-        { name: "pain_presence", label: "Pain Presence", type: "yesno" },
-        { name: "swelling", label: "Swelling", type: "yesno", required: true },
-        { name: "burning_sensation", label: "Burning Sensation", type: "yesno" },
-        { name: "bleeding_gums", label: "Bleeding Gums", type: "yesno" },
-        { name: "ulcer_less_than_2_weeks", label: "Ulcer (< 2 Weeks)", type: "yesno" },
-        { name: "ulcer_greater_than_2_weeks", label: "Ulcer (> 2 Weeks)", type: "yesno" },
-        { name: "halitosis", label: "Halitosis", type: "yesno" },
-        { name: "loss_of_appetite", label: "Loss of Appetite", type: "yesno" },
-        { name: "weight_loss", label: "Weight Loss", type: "yesno" },
+        { name: "pain_presence", label: "Pain Presence" },
+        { name: "swelling", label: "Swelling" },
+        { name: "burning_sensation", label: "Burning Sensation" },
+        { name: "bleeding_gums", label: "Bleeding Gums" },
+        { name: "ulcer_less_than_2_weeks", label: "Ulcer (< 2 Weeks)" },
+        { name: "ulcer_greater_than_2_weeks", label: "Ulcer (> 2 Weeks)" },
+        { name: "halitosis", label: "Halitosis" },
+        { name: "loss_of_appetite", label: "Loss of Appetite" },
+        { name: "weight_loss", label: "Weight Loss" },
       ],
     },
     {
@@ -133,16 +158,17 @@
       number: 7,
       title: "Oral Lesion Examination",
       fields: [
-        { name: "lesion_location", label: "Lesion Location", type: "select", options: ["None", "Hard Palate", "Right Buccal Mucosa", "Left Buccal Mucosa", "Tongue", "Floor of Mouth", "Upper Lip", "Lower Lip", "Gingiva", "Retromolar Area", "Soft Palate"] },
-        { name: "lesion_position_coords", label: "Lesion Position Coordinates", type: "text", maxLength: 100 },
-        { name: "lesion_color", label: "Lesion Color", type: "select", options: ["None", "White", "Red-White", "Red", "Pigmented", "Normal"] },
-        { name: "lesion_shape", label: "Lesion Shape", type: "select", options: ["None", "Irregular", "Ill-defined", "Oval", "Regular"] },
-        { name: "lesion_surface_characteristics", label: "Lesion Surface Characteristics", type: "select", options: ["None", "Rough", "Ulcerated", "Smooth", "Nodular"] },
-        { name: "lesion_texture", label: "Lesion Texture", type: "select", options: ["None", "Firm", "Soft", "Indurated"] },
-        { name: "lesion_length_mm", label: "Lesion Length (mm)", type: "number", step: "0.01", min: 0, max: 999.99 },
-        { name: "lesion_width_mm", label: "Lesion Width (mm)", type: "number", step: "0.01", min: 0, max: 999.99 },
-        { name: "lesion_maximum_diameter_mm", label: "Lesion Maximum Diameter (mm)", type: "number", step: "0.01", min: 0, max: 999.99 },
-        { name: "lesion_extension", label: "Lesion Extension", type: "select", options: ["None", "Localized", "Regional", "Extensive"] },
+        { name: "lesion_location", label: "Lesion Location" },
+        { name: "lesion_position_coords", label: "Lesion Position Coordinates" },
+        { name: "lesion_color", label: "Lesion Color" },
+        { name: "lesion_shape", label: "Lesion Shape" },
+        { name: "lesion_surface_characteristics", label: "Surface Characteristics" },
+        { name: "lesion_texture", label: "Lesion Texture" },
+        { name: "lesion_length_mm", label: "Lesion Length (mm)" },
+        { name: "lesion_width_mm", label: "Lesion Width (mm)" },
+        { name: "lesion_maximum_diameter_mm", label: "Lesion Maximum Diameter (mm)" },
+        { name: "lesion_extension", label: "Lesion Extension" },
+        { name: "lesion_image", label: "Lesion Image Path" },
       ],
     },
     {
@@ -150,8 +176,8 @@
       number: 8,
       title: "Dental Examination",
       fields: [
-        { name: "affected_teeth", label: "Affected Teeth (FDI, space-separated)", type: "text" },
-        { name: "mobility_of_associated_teeth", label: "Mobility of Associated Teeth", type: "yesno" },
+        { name: "affected_teeth", label: "Affected Teeth (FDI)" },
+        { name: "mobility_of_associated_teeth", label: "Mobility of Associated Teeth" },
       ],
     },
     {
@@ -159,8 +185,8 @@
       number: 9,
       title: "Mouth Opening Assessment",
       fields: [
-        { name: "inter_incisal_distance_mm", label: "Inter-Incisal Distance (mm)", type: "number", integer: true, min: 0 },
-        { name: "mouth_opening_assessment", label: "Mouth Opening Assessment", type: "select", options: ["Normal", "Mildly Restricted", "Moderately Restricted", "Severely Restricted"] },
+        { name: "inter_incisal_distance_mm", label: "Inter-Incisal Distance (mm)" },
+        { name: "mouth_opening_assessment", label: "Mouth Opening Assessment" },
       ],
     },
     {
@@ -168,15 +194,15 @@
       number: 10,
       title: "Regional Lymph Node Examination",
       fields: [
-        { name: "regional_lymph_node_palpability", label: "Regional Lymph Node Palpability", type: "yesno" },
-        { name: "lymph_node_involvement", label: "Lymph Node Involvement", type: "select", options: ["None", "Submental", "Submandibular", "Cervical", "Multiple"] },
-        { name: "lymph_node_laterality", label: "Lymph Node Laterality", type: "select", options: ["None", "Unilateral", "Bilateral"] },
-        { name: "regional_lymph_node_number", label: "Regional Lymph Node Number", type: "number", integer: true, min: 0 },
-        { name: "regional_lymph_node_consistency", label: "Regional Lymph Node Consistency", type: "select", options: ["None", "Soft", "Firm", "Hard"] },
-        { name: "regional_lymph_node_mobility", label: "Regional Lymph Node Mobility", type: "select", options: ["None", "Mobile", "Fixed"] },
-        { name: "regional_lymph_node_size_mm", label: "Regional Lymph Node Size (mm)", type: "number", integer: true, min: 0 },
-        { name: "regional_lymph_node_shape", label: "Regional Lymph Node Shape", type: "select", options: ["None", "Oval", "Round"] },
-        { name: "regional_lymph_node_tenderness", label: "Regional Lymph Node Tenderness", type: "select", options: ["None", "No", "Yes"] },
+        { name: "regional_lymph_node_palpability", label: "Regional Lymph Node Palpability" },
+        { name: "lymph_node_involvement", label: "Lymph Node Involvement" },
+        { name: "lymph_node_laterality", label: "Lymph Node Laterality" },
+        { name: "regional_lymph_node_number", label: "Regional Lymph Node Number" },
+        { name: "regional_lymph_node_consistency", label: "Regional Lymph Node Consistency" },
+        { name: "regional_lymph_node_mobility", label: "Regional Lymph Node Mobility" },
+        { name: "regional_lymph_node_size_mm", label: "Regional Lymph Node Size (mm)" },
+        { name: "regional_lymph_node_shape", label: "Regional Lymph Node Shape" },
+        { name: "regional_lymph_node_tenderness", label: "Regional Lymph Node Tenderness" },
       ],
     },
     {
@@ -184,20 +210,32 @@
       number: 11,
       title: "Existing Risk Level and OSMF Stage",
       fields: [
-        { name: "risk_level", label: "Existing Risk Level", type: "select", options: ["LOW", "MODERATE", "HIGH"] },
-        { name: "osmf_stage", label: "OSMF Stage", type: "text", maxLength: 100 },
+        { name: "risk_level", label: "Existing Risk Level" },
+        { name: "osmf_stage", label: "OSMF Stage" },
       ],
     },
   ];
 
-  const ALL_FIELD_SPECS = CLINICAL_SECTIONS.flatMap((s) => s.fields);
+  const ALL_ASSESSMENT_FIELDS = CLINICAL_SECTIONS.flatMap((s) => s.fields);
 
   let supabaseClient = null;
-  let cachedPatients = [];
-  let selectedPatientMeta = null;
+  let allPatients = [];
+  let selectedPatient = null;
+  let patientAssessments = [];
+  let activeAssessment = null;
+  let activeLesionSignedUrl = null;
 
   function cleanUrl(url) {
     return (url || "").trim().replace(/\/+$/, "");
+  }
+
+  function escapeHtml(str) {
+    return String(str ?? "")
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&#39;");
   }
 
   function getDefaultSettings() {
@@ -209,6 +247,7 @@
       inputApiUrl: cleanUrl(apiCfg.INPUT_API_URL || "http://localhost:8001"),
       outputApiUrl: cleanUrl(apiCfg.OUTPUT_API_URL || "http://localhost:8002"),
       apiKey: "",
+      imageApiUrl: "",
     };
   }
 
@@ -227,6 +266,7 @@
       inputApiUrl: cleanUrl(params.get("inputApi") || saved.inputApiUrl || defaults.inputApiUrl),
       outputApiUrl: cleanUrl(params.get("outputApi") || saved.outputApiUrl || defaults.outputApiUrl),
       apiKey: (saved.apiKey || defaults.apiKey || "").trim(),
+      imageApiUrl: cleanUrl(saved.imageApiUrl || defaults.imageApiUrl || ""),
     };
   }
 
@@ -248,6 +288,15 @@
     return `req_${Date.now()}_${Math.random().toString(16).slice(2, 10)}`;
   }
 
+  function formatDisplayValue(val, format) {
+    if (val === null || val === undefined || val === "") return "";
+    if (format === "datetime") {
+      const d = new Date(val);
+      return Number.isNaN(d.getTime()) ? String(val) : d.toLocaleString("en-IN");
+    }
+    return String(val);
+  }
+
   function setStatusPill(id, label, state, text) {
     const el = document.getElementById(id);
     if (!el) return;
@@ -264,21 +313,13 @@
       banner.textContent = "";
       return;
     }
-    banner.className = `alert-banner ${type === "error" ? "error" : type === "success" ? "success" : ""}`;
+    banner.className = `status ${type === "error" ? "error" : type === "success" ? "ok" : ""}`;
     banner.textContent = message;
-  }
-
-  function escapeHtml(str) {
-    return String(str ?? "")
-      .replace(/&/g, "&amp;")
-      .replace(/</g, "&lt;")
-      .replace(/>/g, "&gt;")
-      .replace(/"/g, "&quot;");
   }
 
   function initSupabaseClient(settings) {
     if (!window.supabase || typeof window.supabase.createClient !== "function") {
-      throw new Error("Supabase JS client failed to load from CDN.");
+      throw new Error("Supabase JS client failed to load.");
     }
     if (!settings.supabaseUrl || !settings.supabaseKey) {
       throw new Error("Supabase URL or Anon Key is missing in config.js.");
@@ -287,56 +328,35 @@
     return supabaseClient;
   }
 
-  function createFieldElement(spec) {
-    const wrapper = document.createElement("label");
-    wrapper.className = "field";
-    wrapper.dataset.fieldWrapper = spec.name;
+  function createReadonlyField(spec, idPrefix) {
+    const wrapper = document.createElement("div");
+    wrapper.className = `field${spec.full ? " full" : ""}`;
 
-    const title = document.createElement("span");
-    title.innerHTML = escapeHtml(spec.label) + (spec.required ? ' <span class="req-star" title="Required">*</span>' : "");
-    wrapper.appendChild(title);
+    const label = document.createElement("label");
+    label.setAttribute("for", `${idPrefix}-${spec.name}`);
+    label.textContent = spec.label;
+    wrapper.appendChild(label);
 
-    let control;
-    if (spec.type === "yesno" || spec.type === "select") {
-      control = document.createElement("select");
-      const emptyOpt = document.createElement("option");
-      emptyOpt.value = "";
-      emptyOpt.textContent = spec.required ? "-- Select --" : "-- Not specified (NULL) --";
-      control.appendChild(emptyOpt);
-
-      const opts = spec.type === "yesno" ? ["Yes", "No"] : spec.options;
-      opts.forEach((optValue) => {
-        const opt = document.createElement("option");
-        opt.value = optValue;
-        opt.textContent = optValue;
-        control.appendChild(opt);
-      });
-    } else {
-      control = document.createElement("input");
-      control.type = spec.type === "number" ? "number" : "text";
-      if (spec.min !== undefined) control.min = String(spec.min);
-      if (spec.max !== undefined) control.max = String(spec.max);
-      if (spec.step !== undefined) control.step = String(spec.step);
-      else if (spec.integer) control.step = "1";
-      if (spec.maxLength) control.maxLength = spec.maxLength;
-      control.placeholder = spec.required ? "Required" : "NULL / Optional";
-    }
-
-    control.id = `form-${spec.name}`;
-    control.name = spec.name;
-    if (spec.required) control.required = true;
-
-    control.addEventListener("input", () => clearFieldError(spec.name));
-    control.addEventListener("change", () => clearFieldError(spec.name));
-
-    wrapper.appendChild(control);
-
-    const errSpan = document.createElement("span");
-    errSpan.className = "field-error hidden";
-    errSpan.id = `err-${spec.name}`;
-    wrapper.appendChild(errSpan);
+    const input = spec.full ? document.createElement("textarea") : document.createElement("input");
+    if (!spec.full) input.type = "text";
+    else input.rows = 2;
+    input.id = `${idPrefix}-${spec.name}`;
+    input.name = spec.name;
+    input.className = "db-readonly";
+    input.readOnly = true;
+    input.disabled = true;
+    input.placeholder = "—";
+    wrapper.appendChild(input);
 
     return wrapper;
+  }
+
+  function renderPatientProfileFields() {
+    const container = document.getElementById("patient-profile-fields");
+    container.innerHTML = "";
+    PATIENT_PROFILE_FIELDS.forEach((spec) => {
+      container.appendChild(createReadonlyField(spec, "profile-field"));
+    });
   }
 
   function renderClinicalSections() {
@@ -353,11 +373,11 @@
       toggle.className = "section-toggle";
       toggle.setAttribute("aria-expanded", "true");
       toggle.innerHTML = `
-        <span class="section-title-wrap">
+        <span class="section-toggle-left">
           <span class="section-num">${section.number}</span>
           <strong>${escapeHtml(section.title)}</strong>
         </span>
-        <span class="hint">${section.fields.length} fields</span>
+        <span class="hint">${section.fields.length} fields · Read-only</span>
       `;
       toggle.addEventListener("click", () => {
         const collapsed = card.classList.toggle("collapsed");
@@ -367,10 +387,10 @@
       const body = document.createElement("div");
       body.className = "section-body";
       const grid = document.createElement("div");
-      grid.className = "grid grid-3";
+      grid.className = "grid";
 
       section.fields.forEach((spec) => {
-        grid.appendChild(createFieldElement(spec));
+        grid.appendChild(createReadonlyField(spec, "form"));
       });
 
       body.appendChild(grid);
@@ -380,299 +400,305 @@
     });
   }
 
-  function setFieldError(fieldName, message) {
-    const wrapper = document.querySelector(`[data-field-wrapper="${fieldName}"]`);
-    const errEl = document.getElementById(`err-${fieldName}`);
-    if (wrapper) wrapper.classList.add("invalid");
-    if (errEl) {
-      errEl.textContent = message;
-      errEl.classList.remove("hidden");
-    }
-  }
+  function renderPatientList(filterText = "", errorMessage = "") {
+    const listEl = document.getElementById("patientList");
+    listEl.innerHTML = "";
 
-  function clearFieldError(fieldName) {
-    const wrapper = document.querySelector(`[data-field-wrapper="${fieldName}"]`);
-    const errEl = document.getElementById(`err-${fieldName}`);
-    if (wrapper) wrapper.classList.remove("invalid");
-    if (errEl) {
-      errEl.textContent = "";
-      errEl.classList.add("hidden");
-    }
-  }
-
-  function clearAllFieldErrors() {
-    ALL_FIELD_SPECS.forEach((spec) => clearFieldError(spec.name));
-  }
-
-  function setSelectValuePreservingUnknown(selectEl, rawVal) {
-    if (rawVal === null || rawVal === undefined || rawVal === "") {
-      selectEl.value = "";
+    if (errorMessage) {
+      listEl.innerHTML = `<div class="patient-empty">${escapeHtml(errorMessage)}</div>`;
       return;
     }
-    const strVal = String(rawVal);
-    const matching = Array.from(selectEl.options).find(
-      (opt) => opt.value.toLowerCase() === strVal.toLowerCase()
-    );
-    if (matching) {
-      selectEl.value = matching.value;
-    } else {
-      const customOpt = document.createElement("option");
-      customOpt.value = strVal;
-      customOpt.textContent = `${strVal} (DB value)`;
-      selectEl.appendChild(customOpt);
-      selectEl.value = strVal;
-    }
-  }
 
-  function populateFormFromRecord(record) {
-    clearAllFieldErrors();
-    ALL_FIELD_SPECS.forEach((spec) => {
-      const el = document.getElementById(`form-${spec.name}`);
-      if (!el) return;
-      const val = record ? record[spec.name] : null;
-      if (el.tagName === "SELECT") {
-        setSelectValuePreservingUnknown(el, val);
-      } else {
-        el.value = val === null || val === undefined ? "" : String(val);
+    const q = filterText.trim().toLowerCase();
+    const filtered = q
+      ? allPatients.filter((p) =>
+          [p.patient_id, p.patient_name, p.phone, p.aadhar_number, p.address, p.occupation]
+            .some((v) => String(v || "").toLowerCase().includes(q))
+        )
+      : allPatients;
+
+    if (!filtered.length) {
+      listEl.innerHTML = `<div class="patient-empty">No matching patients found in <code>${PATIENTS_TABLE}</code>.</div>`;
+      return;
+    }
+
+    filtered.forEach((patient) => {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "patient-option";
+      btn.setAttribute("role", "option");
+      if (selectedPatient && selectedPatient.patient_id === patient.patient_id) {
+        btn.classList.add("active");
       }
+      const details = [
+        patient.age ? `Age: ${patient.age}` : null,
+        patient.sex || null,
+        patient.phone ? `Phone: ${patient.phone}` : null,
+        patient.aadhar_number ? `Aadhar: ${patient.aadhar_number}` : null,
+      ]
+        .filter(Boolean)
+        .join(" · ");
+
+      btn.innerHTML = `
+        <div class="patient-option-top">
+          <span class="patient-option-name">${escapeHtml(patient.patient_name || "Unnamed Patient")}</span>
+          <span class="patient-option-id">${escapeHtml(patient.patient_id || "No ID")}</span>
+        </div>
+        <div class="patient-option-sub">${escapeHtml(details || "Click to load patient profile & assessments")}</div>
+      `;
+      btn.addEventListener("click", () => selectPatient(patient));
+      listEl.appendChild(btn);
     });
-
-    const banner = document.getElementById("selected-patient-banner");
-    if (record && (record.patient_name || record.patient_id || record.opd_number)) {
-      selectedPatientMeta = {
-        id: record.id ?? null,
-        patient_id: record.patient_id || "",
-        patient_name: record.patient_name || "",
-        opd_number: record.opd_number || "",
-        created_at: record.created_at || null,
-      };
-      document.getElementById("banner-patient-name").textContent = record.patient_name || "-";
-      document.getElementById("banner-patient-id").textContent = record.patient_id || "-";
-      document.getElementById("banner-opd-number").textContent = record.opd_number || "-";
-      document.getElementById("banner-created-at").textContent = record.created_at
-        ? new Date(record.created_at).toLocaleString()
-        : "-";
-      banner.classList.remove("hidden");
-    } else {
-      selectedPatientMeta = null;
-      banner.classList.add("hidden");
-    }
   }
 
-  function readAndValidateForm() {
-    clearAllFieldErrors();
-    const values = {};
-    let firstInvalidName = null;
-
-    for (const spec of ALL_FIELD_SPECS) {
-      const el = document.getElementById(`form-${spec.name}`);
-      if (!el) continue;
-      const raw = el.value.trim();
-
-      if (raw === "") {
-        if (spec.required) {
-          setFieldError(spec.name, `${spec.label} is required.`);
-          firstInvalidName = firstInvalidName || spec.name;
-        }
-        values[spec.name] = null;
-        continue;
-      }
-
-      if (spec.type === "number") {
-        const num = Number(raw);
-        if (!Number.isFinite(num)) {
-          setFieldError(spec.name, "Must be a valid number.");
-          firstInvalidName = firstInvalidName || spec.name;
-          continue;
-        }
-        if (spec.integer && !Number.isInteger(num)) {
-          setFieldError(spec.name, "Must be a whole integer.");
-          firstInvalidName = firstInvalidName || spec.name;
-          continue;
-        }
-        if (spec.min !== undefined && num < spec.min) {
-          setFieldError(spec.name, `Must be >= ${spec.min}.`);
-          firstInvalidName = firstInvalidName || spec.name;
-          continue;
-        }
-        if (spec.max !== undefined && num > spec.max) {
-          setFieldError(spec.name, `Must be <= ${spec.max}.`);
-          firstInvalidName = firstInvalidName || spec.name;
-          continue;
-        }
-        values[spec.name] = num;
-      } else {
-        values[spec.name] = raw;
-      }
-    }
-
-    if (firstInvalidName) {
-      const invalidEl = document.getElementById(`form-${firstInvalidName}`);
-      const sectionCard = invalidEl?.closest(".section-card");
-      if (sectionCard && sectionCard.classList.contains("collapsed")) {
-        sectionCard.classList.remove("collapsed");
-        sectionCard.querySelector(".section-toggle")?.setAttribute("aria-expanded", "true");
-      }
-      invalidEl?.focus();
-      throw new Error("Please fix the highlighted clinical validation errors before predicting.");
-    }
-
-    return values;
-  }
-
-  // Maps the complete database/form record into the exact 63 feature keys expected
-  // by features.py / api_store.py for the deployed CatBoost model.
-  function mapFormToCatBoostPayload(formValues) {
-    const modelData = {};
-
-    for (const key of MODEL_BASE_FIELDS) {
-      modelData[key] = formValues[key] ?? null;
-    }
-    modelData.tooth_powder = formValues.tobacco_containing_tooth_powder ?? null;
-
-    for (const key of MODEL_YESNO_FIELDS) {
-      modelData[key] = formValues[key] ?? null;
-    }
-    for (const key of MODEL_CAT_NONE_FIELDS) {
-      modelData[key] = formValues[key] ?? null;
-    }
-    for (const key of MODEL_NUM_ZERO_FIELDS) {
-      modelData[key] = formValues[key] ?? null;
-    }
-
-    return {
-      patient_id: formValues.patient_id,
-      data: modelData,
-    };
-  }
-
-  async function fetchPatientList(searchQuery = "") {
+  async function fetchPatientsDirectory() {
     const settings = loadSettings();
     const countBadge = document.getElementById("patient-count-badge");
     setStatusPill("supabase-pill", "Supabase", null, "Loading...");
 
     try {
       const client = initSupabaseClient(settings);
-      let query = client
-        .from(TABLE_NAME)
-        .select("id, patient_id, patient_name, opd_number, created_at")
-        .order("created_at", { ascending: false })
-        .limit(200);
+      const { data, error } = await client
+        .from(PATIENTS_TABLE)
+        .select("*")
+        .order("patient_id", { ascending: true });
 
-      const trimmed = searchQuery.trim();
-      if (trimmed) {
-        const safeTerm = trimmed.replace(/[%_,()]/g, "");
-        if (safeTerm) {
-          query = query.or(
-            `patient_name.ilike.%${safeTerm}%,patient_id.ilike.%${safeTerm}%,opd_number.ilike.%${safeTerm}%`
-          );
-        }
-      }
-
-      const { data, error } = await query;
       if (error) throw error;
 
-      cachedPatients = Array.isArray(data) ? data : [];
-      countBadge.textContent = `${cachedPatients.length} patient${cachedPatients.length === 1 ? "" : "s"}`;
+      allPatients = Array.isArray(data) ? data : [];
+      countBadge.textContent = `${allPatients.length} patient${allPatients.length === 1 ? "" : "s"}`;
       setStatusPill("supabase-pill", "Supabase", true, "Connected");
-      renderDropdownOptions(cachedPatients, trimmed);
+      renderPatientList(document.getElementById("patientSearch").value);
     } catch (err) {
-      const msg = err?.message || "Failed to connect to Supabase.";
+      const msg = err?.message || "Failed to load patients.";
       setStatusPill("supabase-pill", "Supabase", false, "Error");
       countBadge.textContent = "Unavailable";
       showGlobalAlert(
-        `Supabase patient fetch failed (${msg}). Verify SUPABASE_URL, SUPABASE_ANON_KEY, and RLS SELECT policy in Connections.`,
+        `Supabase patient load failed (${msg}). Check SUPABASE_URL, SUPABASE_ANON_KEY, and RLS SELECT policies in Connections.`,
         "error"
       );
-      renderDropdownOptions([], searchQuery, msg);
+      renderPatientList("", msg);
     }
   }
 
-  async function loadFullPatientRecord(rowId) {
-    const settings = loadSettings();
-    showGlobalAlert("Loading full clinical profile from Supabase...", "info");
+  function populatePatientProfile(patient) {
+    const card = document.getElementById("patient-profile-card");
+    if (!patient) {
+      card.classList.add("hidden");
+      return;
+    }
+
+    document.getElementById("profile-patient-name").textContent = patient.patient_name || "—";
+    document.getElementById("profile-patient-id").textContent = patient.patient_id || "—";
+    document.getElementById("profile-opd-number").textContent = activeAssessment?.opd_number || "—";
+    document.getElementById("profile-contact").textContent =
+      [patient.phone, patient.aadhar_number].filter(Boolean).join(" · ") || "—";
+
+    PATIENT_PROFILE_FIELDS.forEach((spec) => {
+      const el = document.getElementById(`profile-field-${spec.name}`);
+      if (el) el.value = formatDisplayValue(patient[spec.name], spec.format);
+    });
+
+    card.classList.remove("hidden");
+  }
+
+  async function getLesionImageUrl(path, expiresInSec = 3600) {
+    if (!path) return null;
+    const str = String(path).trim();
+    if (!str) return null;
+    if (/^(https?:\/\/|data:image\/)/i.test(str)) return str;
+    if (!supabaseClient) return null;
+
+    const { data, error } = await supabaseClient.storage
+      .from(LESION_BUCKET)
+      .createSignedUrl(str, expiresInSec);
+    return error ? null : data?.signedUrl || null;
+  }
+
+  async function renderLesionImagePanel(assessment) {
+    const imgEl = document.getElementById("lesion-image-el");
+    const emptyEl = document.getElementById("lesion-image-empty");
+    const statusPill = document.getElementById("lesion-image-status-pill");
+    const pathEl = document.getElementById("lesion-image-path");
+    const rawPath = assessment?.lesion_image;
+
+    activeLesionSignedUrl = null;
+    imgEl.classList.add("hidden");
+    imgEl.removeAttribute("src");
+    emptyEl.classList.remove("hidden");
+
+    if (!rawPath || !String(rawPath).trim()) {
+      pathEl.textContent = "Not recorded (NULL)";
+      statusPill.textContent = "No image";
+      emptyEl.textContent = "No lesion image path recorded in oral_clinical_assessments.lesion_image for this assessment.";
+      return;
+    }
+
+    pathEl.textContent = String(rawPath);
+    statusPill.textContent = "Loading signed URL...";
+    emptyEl.textContent = "Fetching lesion image from Supabase Storage...";
+
     try {
-      const client = initSupabaseClient(settings);
-      const { data, error } = await client
-        .from(TABLE_NAME)
-        .select("*")
-        .eq("id", rowId)
-        .single();
+      const signedUrl = await getLesionImageUrl(rawPath, 3600);
+      if (!signedUrl) {
+        statusPill.textContent = "Unavailable";
+        emptyEl.textContent = "Could not generate signed URL for lesion image (verify bucket 'lesion-images' permissions).";
+        return;
+      }
 
-      if (error) throw error;
-      if (!data) throw new Error("Patient record was not found.");
-
-      populateFormFromRecord(data);
-      showGlobalAlert(
-        `Loaded clinical profile for ${data.patient_name} (${data.patient_id} / ${data.opd_number}). All fields are editable.`,
-        "success"
-      );
-    } catch (err) {
-      showGlobalAlert(`Unable to load patient record: ${err?.message || err}`, "error");
+      activeLesionSignedUrl = signedUrl;
+      imgEl.onload = () => {
+        imgEl.classList.remove("hidden");
+        emptyEl.classList.add("hidden");
+        statusPill.textContent = "Image loaded";
+      };
+      imgEl.onerror = () => {
+        imgEl.classList.add("hidden");
+        emptyEl.classList.remove("hidden");
+        statusPill.textContent = "Load error";
+        emptyEl.textContent = "Lesion image failed to load from the signed storage URL.";
+      };
+      imgEl.src = signedUrl;
+    } catch {
+      statusPill.textContent = "Load error";
+      emptyEl.textContent = "Unexpected error resolving lesion image.";
     }
   }
 
-  function renderDropdownOptions(patients, filterText = "", errorMessage = "") {
-    const listEl = document.getElementById("patient-dropdown-list");
-    listEl.innerHTML = "";
+  function resetInlinePredictionPanel() {
+    document.getElementById("inline-prediction-status").textContent =
+      'Click "Predict OSCC Risk" above to run prediction.';
+    document.getElementById("inline-result-box").classList.add("hidden");
+    document.getElementById("submit-status-text").textContent =
+      "Ready to run OSCC risk prediction for the selected assessment.";
+  }
 
-    if (errorMessage) {
-      listEl.innerHTML = `<div class="dropdown-empty">${escapeHtml(errorMessage)}</div>`;
+  function applyAssessmentToForm(assessment) {
+    activeAssessment = assessment || null;
+    document.getElementById("profile-opd-number").textContent = assessment?.opd_number || "—";
+
+    ALL_ASSESSMENT_FIELDS.forEach((spec) => {
+      const el = document.getElementById(`form-${spec.name}`);
+      if (el) el.value = formatDisplayValue(assessment ? assessment[spec.name] : null, spec.format);
+    });
+
+    const formEl = document.getElementById("clinical-form");
+    if (assessment) {
+      formEl.classList.remove("hidden");
+      resetInlinePredictionPanel();
+      renderLesionImagePanel(assessment);
+    } else {
+      formEl.classList.add("hidden");
+    }
+  }
+
+  function renderAssessmentButtons(assessments) {
+    const pickerCard = document.getElementById("assessment-picker-card");
+    const countPill = document.getElementById("assessment-count-pill");
+    const hintEl = document.getElementById("assessment-picker-hint");
+    const buttonsEl = document.getElementById("assessment-buttons");
+    buttonsEl.innerHTML = "";
+
+    if (assessments.length <= 1) {
+      pickerCard.classList.add("hidden");
       return;
     }
 
-    const q = filterText.trim().toLowerCase();
-    const filtered = q
-      ? patients.filter(
-          (p) =>
-            (p.patient_name || "").toLowerCase().includes(q) ||
-            (p.patient_id || "").toLowerCase().includes(q) ||
-            (p.opd_number || "").toLowerCase().includes(q)
-        )
-      : patients;
+    pickerCard.classList.remove("hidden");
+    countPill.textContent = `${assessments.length} assessments found`;
+    hintEl.textContent =
+      "Multiple assessments exist for this patient. Choose an assessment below to view its clinical fields and run a prediction:";
 
-    if (!filtered.length) {
-      listEl.innerHTML = `<div class="dropdown-empty">No matching patients found in <code>${TABLE_NAME}</code>.</div>`;
-      return;
-    }
-
-    filtered.forEach((patient) => {
-      const item = document.createElement("button");
-      item.type = "button";
-      item.className = "dropdown-item";
-      item.setAttribute("role", "option");
-      if (selectedPatientMeta && selectedPatientMeta.id === patient.id) {
-        item.classList.add("selected");
-      }
-      const createdStr = patient.created_at ? new Date(patient.created_at).toLocaleDateString() : "";
-      item.innerHTML = `
-        <div>
-          <div><strong>${escapeHtml(patient.patient_name || "Unnamed Patient")}</strong></div>
-          <div class="dropdown-item-sub">ID: ${escapeHtml(patient.patient_id || "-")} · OPD: ${escapeHtml(patient.opd_number || "-")}</div>
-        </div>
-        <span class="dropdown-item-sub">${escapeHtml(createdStr)}</span>
+    assessments.forEach((row, index) => {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = `assessment-choice-btn${activeAssessment && activeAssessment.id === row.id ? " active" : ""}`;
+      const dateStr = row.created_at ? new Date(row.created_at).toLocaleString("en-IN") : "Unknown date";
+      const badgeTag = index === 0 ? " (Latest)" : "";
+      btn.innerHTML = `
+        <strong>Assessment #${assessments.length - index}${badgeTag} · OPD: ${escapeHtml(row.opd_number || "—")}</strong>
+        <small>${escapeHtml(dateStr)}${row.lesion_image ? " · Has lesion image" : ""}</small>
       `;
-      item.addEventListener("click", () => {
-        document.getElementById("patient-search-input").value = `${patient.patient_name} (${patient.patient_id} · ${patient.opd_number})`;
-        closeDropdown();
-        loadFullPatientRecord(patient.id);
+      btn.addEventListener("click", () => {
+        buttonsEl.querySelectorAll(".assessment-choice-btn").forEach((b) => b.classList.remove("active"));
+        btn.classList.add("active");
+        applyAssessmentToForm(row);
       });
-      listEl.appendChild(item);
+      buttonsEl.appendChild(btn);
     });
   }
 
-  function openDropdown() {
-    const listEl = document.getElementById("patient-dropdown-list");
-    const inputEl = document.getElementById("patient-search-input");
-    listEl.classList.remove("hidden");
-    inputEl.setAttribute("aria-expanded", "true");
+  async function selectPatient(patient) {
+    selectedPatient = patient;
+    activeAssessment = null;
+    patientAssessments = [];
+    renderPatientList(document.getElementById("patientSearch").value);
+    populatePatientProfile(patient);
+    document.getElementById("assessment-picker-card").classList.add("hidden");
+    document.getElementById("clinical-form").classList.add("hidden");
+
+    showGlobalAlert(`Loading clinical assessments for ${patient.patient_name} (${patient.patient_id})...`, "info");
+
+    try {
+      const client = initSupabaseClient(loadSettings());
+      const { data, error } = await client
+        .from(ASSESSMENTS_TABLE)
+        .select("*")
+        .eq("patient_id", patient.patient_id)
+        .order("created_at", { ascending: false });
+
+      if (error) throw error;
+
+      patientAssessments = Array.isArray(data) ? data : [];
+      if (!patientAssessments.length) {
+        showGlobalAlert(
+          `Loaded patient profile for ${patient.patient_name} (${patient.patient_id}), but no records exist in oral_clinical_assessments yet.`,
+          "info"
+        );
+        return;
+      }
+
+      // Open latest by default; if multiple exist, show buttons to switch between them
+      applyAssessmentToForm(patientAssessments[0]);
+      renderAssessmentButtons(patientAssessments);
+
+      const countMsg =
+        patientAssessments.length > 1
+          ? `Found ${patientAssessments.length} clinical assessments — choose any assessment button below or use the latest.`
+          : `Auto-loaded single clinical assessment (OPD: ${patientAssessments[0].opd_number}).`;
+      showGlobalAlert(`Selected ${patient.patient_name} (${patient.patient_id}). ${countMsg}`, "success");
+    } catch (err) {
+      showGlobalAlert(`Failed to fetch clinical assessments: ${err?.message || err}`, "error");
+    }
   }
 
-  function closeDropdown() {
-    const listEl = document.getElementById("patient-dropdown-list");
-    const inputEl = document.getElementById("patient-search-input");
-    listEl.classList.add("hidden");
-    inputEl.setAttribute("aria-expanded", "false");
+  // Maps the auto-fetched assessment (+ patient fallback if needed) into the exact
+  // 63 feature keys expected by features.py / api_store.py for the CatBoost model.
+  function mapFormToCatBoostPayload(assessment, patient = null) {
+    const src = assessment || {};
+    const p = patient || {};
+    const modelData = {};
+
+    for (const key of MODEL_BASE_FIELDS) {
+      modelData[key] = src[key] ?? p[key] ?? null;
+    }
+    modelData.tooth_powder =
+      src.tooth_powder ?? src.tobacco_containing_tooth_powder ?? null;
+
+    for (const key of MODEL_YESNO_FIELDS) {
+      modelData[key] = src[key] ?? null;
+    }
+    for (const key of MODEL_CAT_NONE_FIELDS) {
+      modelData[key] = src[key] ?? null;
+    }
+    for (const key of MODEL_NUM_ZERO_FIELDS) {
+      modelData[key] = src[key] ?? null;
+    }
+
+    return {
+      patient_id: src.patient_id || p.patient_id || null,
+      data: modelData,
+    };
   }
 
   async function fetchWithTimeout(url, options = {}, timeoutMs = 45000) {
@@ -739,9 +765,7 @@
         throw new Error(`API 2 returned invalid JSON (HTTP ${res.status}).`);
       }
 
-      if (!res.ok) {
-        throw new Error(data?.error || `API 2 failed with HTTP ${res.status}`);
-      }
+      if (!res.ok) throw new Error(data?.error || `API 2 failed with HTTP ${res.status}`);
       if (data.request_id !== requestId) {
         throw new Error("API 2 returned a mismatched request ID.");
       }
@@ -751,7 +775,7 @@
     throw new Error("Timed out waiting for API 2 to return the generated prediction.");
   }
 
-  // Exact probability extraction & classification thresholds required by specification:
+  // Exact probability classification thresholds:
   // 0% to 30% inclusive -> LOW RISK
   // Above 30% to 60% inclusive -> MODERATE RISK
   // Above 60% to 100% -> HIGH RISK
@@ -772,7 +796,7 @@
         categoryKey: "LOW",
         classification: "LOW RISK",
         explanation:
-          "The CatBoost model estimated a risk probability in the 0%–30% range based on the submitted demographic, habit, symptom, and lesion profile. Routine clinical follow-up and preventive counseling remain advisable.",
+          "The CatBoost model estimated a risk probability in the 0%–30% range from the patient's clinical assessment profile. Routine follow-up and preventive counseling remain advisable.",
       };
     }
     if (clamped <= 60) {
@@ -781,7 +805,7 @@
         categoryKey: "MODERATE",
         classification: "MODERATE RISK",
         explanation:
-          "The CatBoost model estimated an intermediate risk probability (>30%–60%) driven by the patient's clinical risk factors. Closer oral examination, risk-habit cessation counseling, and targeted specialist review are recommended.",
+          "The CatBoost model estimated an intermediate risk probability (>30%–60%) based on the clinical assessment profile. Closer oral examination and targeted specialist review are recommended.",
       };
     }
     return {
@@ -789,21 +813,48 @@
       categoryKey: "HIGH",
       classification: "HIGH RISK",
       explanation:
-        "The CatBoost model estimated an elevated risk probability (>60%–100%) reflecting strong risk patterns in the clinical profile. Prompt specialist oral oncology evaluation and biopsy/histopathology are strongly indicated.",
+        "The CatBoost model estimated an elevated risk probability (>60%–100%) reflecting high-risk clinical features. Prompt specialist oral oncology evaluation and biopsy/histopathology are strongly indicated.",
     };
   }
 
-  function openResultModal(formValues, apiOutput) {
+  function renderInlineAndModalResult(assessment, apiOutput, imagePrediction = null) {
     const classified = classifyProbability(apiOutput);
 
-    document.getElementById("modal-patient-name").textContent = formValues.patient_name || "-";
-    document.getElementById("modal-patient-id").textContent = formValues.patient_id || "-";
-    document.getElementById("modal-opd-number").textContent = formValues.opd_number || "-";
+    // Inline result card below Predict button (next to lesion image)
+    document.getElementById("inline-prediction-status").textContent =
+      `Completed (Request ID: ${apiOutput.request_id})`;
+    document.getElementById("inline-result-box").classList.remove("hidden");
+    document.getElementById("inline-score-value").textContent =
+      `${classified.probabilityPercent.toFixed(2)}%`;
 
-    document.getElementById("modal-score-percent").textContent = `${classified.probabilityPercent.toFixed(2)}%`;
+    const inlineBadge = document.getElementById("inline-risk-badge");
+    inlineBadge.textContent = classified.classification;
+    inlineBadge.className = `modal-category-badge risk-${classified.categoryKey}`;
 
-    const riskBox = document.getElementById("modal-risk-box");
-    riskBox.className = `modal-risk-box risk-${classified.categoryKey}`;
+    document.getElementById("inline-model-note").textContent = imagePrediction
+      ? `CatBoost Clinical Score: ${classified.probabilityPercent.toFixed(2)}% · External Image Model: ${JSON.stringify(imagePrediction)}`
+      : "Scored by deployed CatBoost clinical model (API 1 -> API 2).";
+
+    // Modal result
+    document.getElementById("modal-patient-name").textContent =
+      assessment.patient_name || selectedPatient?.patient_name || "—";
+    document.getElementById("modal-patient-id").textContent =
+      assessment.patient_id || selectedPatient?.patient_id || "—";
+    document.getElementById("modal-opd-number").textContent = assessment.opd_number || "—";
+
+    const lesionStrip = document.getElementById("modal-lesion-strip");
+    if (activeLesionSignedUrl) {
+      document.getElementById("modal-lesion-thumb").src = activeLesionSignedUrl;
+      document.getElementById("modal-lesion-caption").textContent = assessment.lesion_image || "Attached image";
+      lesionStrip.classList.remove("hidden");
+    } else {
+      lesionStrip.classList.add("hidden");
+    }
+
+    document.getElementById("modal-score-percent").textContent =
+      `${classified.probabilityPercent.toFixed(2)}%`;
+    document.getElementById("modal-risk-box").className =
+      `modal-risk-box risk-${classified.categoryKey}`;
 
     const badge = document.getElementById("modal-risk-badge");
     badge.textContent = classified.classification;
@@ -813,13 +864,13 @@
     meter.style.width = `${classified.probabilityPercent.toFixed(2)}%`;
     meter.style.background =
       classified.categoryKey === "HIGH"
-        ? "#dc2626"
+        ? "#ef4444"
         : classified.categoryKey === "MODERATE"
-        ? "#d97706"
-        : "#15803d";
+        ? "#f59e0b"
+        : "#10b981";
 
     document.getElementById("modal-explanation").textContent = classified.explanation;
-    document.getElementById("modal-request-id").textContent = apiOutput.request_id || "-";
+    document.getElementById("modal-request-id").textContent = apiOutput.request_id || "—";
 
     const driversList = document.getElementById("modal-drivers-list");
     driversList.innerHTML = "";
@@ -857,26 +908,42 @@
     document.getElementById("result-modal").classList.add("hidden");
   }
 
+  async function queryOptionalImageModel(settings) {
+    if (!settings.imageApiUrl || !activeLesionSignedUrl) return null;
+    const res = await fetchWithTimeout(
+      settings.imageApiUrl,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          image_url: activeLesionSignedUrl,
+          lesion_image: activeAssessment?.lesion_image || null,
+          patient_id: activeAssessment?.patient_id || selectedPatient?.patient_id || null,
+        }),
+      },
+      30000
+    );
+    if (!res.ok) throw new Error(`Image Model API failed (HTTP ${res.status})`);
+    return res.json();
+  }
+
   async function handlePredictSubmit(event) {
     event.preventDefault();
+    if (!activeAssessment) {
+      showGlobalAlert("Select a patient with a clinical assessment first.", "error");
+      return;
+    }
+
     const predictBtn = document.getElementById("predict-btn");
     const spinner = document.getElementById("predict-spinner");
     const btnLabel = document.getElementById("predict-btn-label");
     const statusText = document.getElementById("submit-status-text");
 
-    let formValues;
-    try {
-      formValues = readAndValidateForm();
-    } catch (validationErr) {
-      showGlobalAlert(validationErr.message, "error");
-      return;
-    }
-
     const settings = loadSettings();
     const requestId = generateRequestId();
     const mappedPayload = {
       request_id: requestId,
-      ...mapFormToCatBoostPayload(formValues),
+      ...mapFormToCatBoostPayload(activeAssessment, selectedPatient),
     };
 
     predictBtn.disabled = true;
@@ -885,7 +952,9 @@
     showGlobalAlert("", "info");
 
     try {
-      statusText.textContent = "Step 1/2: Submitting mapped clinical features to CatBoost API 1...";
+      statusText.textContent = "Step 1/2: Submitting clinical profile to CatBoost API 1...";
+      document.getElementById("inline-prediction-status").textContent = "Sending to API 1...";
+
       const res1 = await fetchWithTimeout(
         `${settings.inputApiUrl}/api/input`,
         {
@@ -909,14 +978,20 @@
 
       const returnedReqId = api1Body.request_id || requestId;
       statusText.textContent = `Step 2/2: Retrieving prediction (${returnedReqId}) from API 2...`;
+      document.getElementById("inline-prediction-status").textContent = "Retrieving from API 2...";
 
-      const api2Result = await pollPredictionFromApi2(settings.outputApiUrl, returnedReqId, settings);
+      const [api2Result, imageResult] = await Promise.all([
+        pollPredictionFromApi2(settings.outputApiUrl, returnedReqId, settings),
+        queryOptionalImageModel(settings).catch((imgErr) => ({ error: imgErr.message })),
+      ]);
+
       statusText.textContent = "Prediction completed successfully.";
-      openResultModal(formValues, api2Result);
+      renderInlineAndModalResult(activeAssessment, api2Result, imageResult);
     } catch (err) {
-      const message = err?.message || "Prediction workflow failed.";
-      statusText.textContent = `Prediction failed: ${message}`;
-      showGlobalAlert(`Prediction error: ${message}`, "error");
+      const msg = err?.message || "Prediction workflow failed.";
+      statusText.textContent = `Prediction failed: ${msg}`;
+      document.getElementById("inline-prediction-status").textContent = `Failed: ${msg}`;
+      showGlobalAlert(`Prediction error: ${msg}`, "error");
     } finally {
       predictBtn.disabled = false;
       spinner.classList.add("hidden");
@@ -931,6 +1006,7 @@
     document.getElementById("cfg-input-url").value = s.inputApiUrl;
     document.getElementById("cfg-output-url").value = s.outputApiUrl;
     document.getElementById("cfg-api-key").value = s.apiKey;
+    document.getElementById("cfg-image-api-url").value = s.imageApiUrl;
   }
 
   function readSettingsFields() {
@@ -940,7 +1016,21 @@
       inputApiUrl: cleanUrl(document.getElementById("cfg-input-url").value),
       outputApiUrl: cleanUrl(document.getElementById("cfg-output-url").value),
       apiKey: document.getElementById("cfg-api-key").value.trim(),
+      imageApiUrl: cleanUrl(document.getElementById("cfg-image-api-url").value),
     };
+  }
+
+  function clearSelection() {
+    selectedPatient = null;
+    patientAssessments = [];
+    activeAssessment = null;
+    activeLesionSignedUrl = null;
+    document.getElementById("patientSearch").value = "";
+    renderPatientList("");
+    document.getElementById("patient-profile-card").classList.add("hidden");
+    document.getElementById("assessment-picker-card").classList.add("hidden");
+    document.getElementById("clinical-form").classList.add("hidden");
+    showGlobalAlert("", "info");
   }
 
   function wireEvents() {
@@ -962,61 +1052,27 @@
     document.getElementById("test-connections-btn").addEventListener("click", async () => {
       saveSettings(readSettingsFields());
       showGlobalAlert("", "info");
-      await Promise.all([fetchPatientList(), checkApiHealth()]);
+      await Promise.all([fetchPatientsDirectory(), checkApiHealth()]);
     });
 
     document.getElementById("save-settings-btn").addEventListener("click", async () => {
       saveSettings(readSettingsFields());
       settingsPanel.classList.add("hidden");
       showGlobalAlert("", "info");
-      await Promise.all([fetchPatientList(), checkApiHealth()]);
+      await Promise.all([fetchPatientsDirectory(), checkApiHealth()]);
     });
 
-    const searchInput = document.getElementById("patient-search-input");
-    let searchTimer = null;
-
-    searchInput.addEventListener("focus", () => {
-      renderDropdownOptions(cachedPatients, searchInput.value);
-      openDropdown();
-    });
-
+    const searchInput = document.getElementById("patientSearch");
     searchInput.addEventListener("input", () => {
-      renderDropdownOptions(cachedPatients, searchInput.value);
-      openDropdown();
-      window.clearTimeout(searchTimer);
-      searchTimer = window.setTimeout(() => {
-        fetchPatientList(searchInput.value);
-      }, 300);
-    });
-
-    document.getElementById("toggle-dropdown-btn").addEventListener("click", () => {
-      const menu = document.getElementById("patient-dropdown-list");
-      if (menu.classList.contains("hidden")) {
-        renderDropdownOptions(cachedPatients, searchInput.value);
-        openDropdown();
-        searchInput.focus();
-      } else {
-        closeDropdown();
-      }
-    });
-
-    document.addEventListener("click", (evt) => {
-      const combobox = document.getElementById("patient-combobox");
-      if (combobox && !combobox.contains(evt.target)) {
-        closeDropdown();
-      }
+      renderPatientList(searchInput.value);
     });
 
     document.getElementById("reload-patients-btn").addEventListener("click", () => {
       showGlobalAlert("", "info");
-      fetchPatientList(searchInput.value);
+      fetchPatientsDirectory();
     });
 
-    document.getElementById("clear-form-btn").addEventListener("click", () => {
-      searchInput.value = "";
-      populateFormFromRecord(null);
-      showGlobalAlert("Form cleared. Select a patient or enter clinical details manually.", "info");
-    });
+    document.getElementById("clear-selection-btn").addEventListener("click", clearSelection);
 
     document.getElementById("expand-all-btn").addEventListener("click", () => {
       document.querySelectorAll(".section-card").forEach((card) => {
@@ -1033,14 +1089,12 @@
     });
 
     document.getElementById("clinical-form").addEventListener("submit", handlePredictSubmit);
-
     document.getElementById("modal-close-x").addEventListener("click", closeResultModal);
     document.getElementById("modal-close-btn").addEventListener("click", closeResultModal);
     document.getElementById("modal-new-btn").addEventListener("click", () => {
       closeResultModal();
-      document.getElementById("patient-search-input").value = "";
-      populateFormFromRecord(null);
-      document.getElementById("patient-search-input").focus();
+      clearSelection();
+      document.getElementById("patientSearch").focus();
       window.scrollTo({ top: 0, behavior: "smooth" });
     });
 
@@ -1049,23 +1103,21 @@
     });
 
     document.addEventListener("keydown", (evt) => {
-      if (evt.key === "Escape") {
-        closeDropdown();
-        closeResultModal();
-      }
+      if (evt.key === "Escape") closeResultModal();
     });
   }
 
-  // Expose pure helpers for automated testing while keeping module encapsulated
   window.OSCCClinicalPrediction = {
     classifyProbability,
     mapFormToCatBoostPayload,
     CLINICAL_SECTIONS,
+    PATIENT_PROFILE_FIELDS,
   };
 
+  renderPatientProfileFields();
   renderClinicalSections();
   populateSettingsFields();
   wireEvents();
-  fetchPatientList();
+  fetchPatientsDirectory();
   checkApiHealth();
 })();
