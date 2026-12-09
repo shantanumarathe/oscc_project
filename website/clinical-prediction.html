@@ -1,0 +1,244 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>OSCC Clinical Risk Prediction</title>
+  <link rel="stylesheet" href="styles.css" />
+  <link rel="stylesheet" href="clinical-prediction.css" />
+</head>
+<body>
+  <div class="page-shell">
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">OS</div>
+        <div>
+          <h1>OSCC Clinical Risk Prediction</h1>
+          <p class="subtitle"><em>Clinical Profile-Based Risk Assessment Using Machine Learning</em></p>
+        </div>
+      </div>
+
+      <div class="topbar-actions">
+        <nav class="page-nav" aria-label="Primary navigation">
+          <a href="index.html" class="nav-link">Quick Screening</a>
+          <a href="clinical-prediction.html" class="nav-link active" aria-current="page">Clinical Risk Prediction</a>
+        </nav>
+        <div class="status-group">
+          <span class="status-pill" id="supabase-pill" title="Supabase database connection">
+            <span class="dot"></span> Supabase: <strong>Checking...</strong>
+          </span>
+          <span class="status-pill" id="input-api-pill" title="API 1 (CatBoost Input)">
+            <span class="dot"></span> API 1: <strong>Checking...</strong>
+          </span>
+          <span class="status-pill" id="output-api-pill" title="API 2 (Prediction Output)">
+            <span class="dot"></span> API 2: <strong>Checking...</strong>
+          </span>
+        </div>
+        <button type="button" class="btn btn-ghost" id="toggle-settings-btn">Connections</button>
+      </div>
+    </header>
+
+    <div class="disclaimer-banner" role="alert">
+      <strong>Clinical Decision-Support Notice:</strong> Risk levels returned by the CatBoost model are statistical screening estimates trained on synthetic assessment data — not a confirmed cancer diagnosis. Histopathology / biopsy confirmation is required.
+    </div>
+
+    <section class="card settings-panel hidden" id="settings-panel" aria-label="Connection settings">
+      <div class="card-header">
+        <div>
+          <h2>Database &amp; API Connections</h2>
+          <p class="hint">Defaults load from <code>window.CONFIG</code> and <code>window.OSCC_CONFIG</code> in <code>config.js</code>.</p>
+        </div>
+        <div class="inline-actions">
+          <button type="button" class="btn btn-ghost btn-sm" id="reset-cfg-btn">Reset to config.js Defaults</button>
+          <button type="button" class="btn btn-ghost btn-sm" id="local-api-btn">Use Localhost APIs (8001 / 8002)</button>
+        </div>
+      </div>
+
+      <div class="grid grid-3">
+        <label class="field">
+          <span>Supabase URL</span>
+          <input type="url" id="cfg-supabase-url" placeholder="https://your-project.supabase.co" />
+        </label>
+        <label class="field">
+          <span>Supabase Anon Key</span>
+          <input type="password" id="cfg-supabase-key" placeholder="Supabase anon key" />
+        </label>
+        <label class="field">
+          <span>Optional API Key (API 1 &amp; 2)</span>
+          <input type="password" id="cfg-api-key" placeholder="Leave blank if open access" />
+        </label>
+        <label class="field">
+          <span>API 1 Base URL (Input / CatBoost)</span>
+          <input type="url" id="cfg-input-url" placeholder="http://localhost:8001" />
+        </label>
+        <label class="field">
+          <span>API 2 Base URL (Output Retrieval)</span>
+          <input type="url" id="cfg-output-url" placeholder="http://localhost:8002" />
+        </label>
+      </div>
+
+      <div class="settings-footer">
+        <span class="hint">Changes saved in browser <code>localStorage</code> override <code>config.js</code> for this browser session.</span>
+        <div class="inline-actions">
+          <button type="button" class="btn btn-secondary" id="test-connections-btn">Test Connections</button>
+          <button type="button" class="btn btn-primary" id="save-settings-btn">Save &amp; Reload Patients</button>
+        </div>
+      </div>
+    </section>
+
+    <div class="alert-banner hidden" id="global-alert" role="status"></div>
+
+    <!-- Step 1: Patient Selection & Auto-Fill -->
+    <section class="card patient-selector-card" aria-label="Patient selection">
+      <div class="card-header">
+        <div>
+          <h2>1. Patient Selection &amp; Database Auto-Fill</h2>
+          <p class="hint">Search existing patient assessments in <code>public.oral_clinical_assessments</code> to auto-populate all clinical fields.</p>
+        </div>
+        <div class="inline-actions">
+          <span class="badge badge-neutral" id="patient-count-badge">0 patients</span>
+          <button type="button" class="btn btn-ghost btn-sm" id="reload-patients-btn">Refresh List</button>
+          <button type="button" class="btn btn-ghost btn-sm" id="clear-form-btn">Clear Form</button>
+        </div>
+      </div>
+
+      <div class="combobox-wrap" id="patient-combobox">
+        <label class="field" for="patient-search-input">
+          <span>Search Patient by Name, Patient ID, or OPD Number</span>
+          <div class="search-input-row">
+            <input
+              type="text"
+              id="patient-search-input"
+              autocomplete="off"
+              placeholder="Type patient name, patient ID, or OPD number..."
+              aria-expanded="false"
+              aria-controls="patient-dropdown-list"
+            />
+            <button type="button" class="btn btn-secondary" id="toggle-dropdown-btn" aria-label="Toggle patient list">
+              Browse
+            </button>
+          </div>
+        </label>
+
+        <div class="dropdown-menu hidden" id="patient-dropdown-list" role="listbox" aria-label="Patients"></div>
+      </div>
+
+      <div class="selected-patient-banner hidden" id="selected-patient-banner">
+        <div class="patient-id-cards">
+          <div>
+            <span class="meta-label">Patient Name</span>
+            <strong id="banner-patient-name">-</strong>
+          </div>
+          <div>
+            <span class="meta-label">Patient ID</span>
+            <code id="banner-patient-id">-</code>
+          </div>
+          <div>
+            <span class="meta-label">OPD Number</span>
+            <code id="banner-opd-number">-</code>
+          </div>
+          <div>
+            <span class="meta-label">Record Timestamp</span>
+            <span id="banner-created-at">-</span>
+          </div>
+        </div>
+        <span class="badge badge-info" id="banner-db-status">Auto-filled from Supabase (Editable)</span>
+      </div>
+    </section>
+
+    <!-- Step 2: Complete 11-Section Editable Clinical Form -->
+    <form id="clinical-form" novalidate>
+      <div class="sections-toolbar">
+        <div class="hint">Review or edit any retrieved clinical details before running the CatBoost prediction.</div>
+        <div class="inline-actions">
+          <button type="button" class="btn btn-ghost btn-sm" id="expand-all-btn">Expand All Sections</button>
+          <button type="button" class="btn btn-ghost btn-sm" id="collapse-all-btn">Collapse All</button>
+        </div>
+      </div>
+
+      <div id="clinical-sections-container" class="sections-stack"></div>
+
+      <div class="submit-bar card">
+        <div class="submit-summary">
+          <div class="submit-status" id="submit-status-text">Ready to submit clinical profile to CatBoost API 1 and retrieve via API 2.</div>
+          <div class="hint">Required fields: Patient ID, Patient Name, OPD Number, Age (1–120), Sex, Smoking, Any Chewing Habits, Alcohol, Swelling.</div>
+        </div>
+        <button type="submit" class="btn btn-primary btn-lg" id="predict-btn">
+          <span class="spinner hidden" id="predict-spinner" aria-hidden="true"></span>
+          <span id="predict-btn-label">Predict OSCC Risk</span>
+        </button>
+      </div>
+    </form>
+  </div>
+
+  <!-- Prediction Result Modal -->
+  <div class="modal-backdrop hidden" id="result-modal" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+    <div class="modal-card">
+      <div class="modal-header">
+        <div>
+          <span class="modal-eyebrow">CatBoost Model Assessment Output</span>
+          <h2 id="modal-title">OSCC Clinical Risk Prediction Result</h2>
+        </div>
+        <button type="button" class="modal-close" id="modal-close-x" aria-label="Close result modal">&times;</button>
+      </div>
+
+      <div class="modal-patient-strip">
+        <div>
+          <span class="meta-label">Patient Name</span>
+          <strong id="modal-patient-name">-</strong>
+        </div>
+        <div>
+          <span class="meta-label">Patient ID</span>
+          <code id="modal-patient-id">-</code>
+        </div>
+        <div>
+          <span class="meta-label">OPD Number</span>
+          <code id="modal-opd-number">-</code>
+        </div>
+      </div>
+
+      <div class="modal-risk-box" id="modal-risk-box">
+        <div class="modal-risk-top">
+          <div>
+            <div class="meta-label">Model-Estimated Risk Probability</div>
+            <div class="modal-score" id="modal-score-percent">0.0%</div>
+          </div>
+          <span class="modal-category-badge" id="modal-risk-badge">LOW RISK</span>
+        </div>
+
+        <div class="modal-meter-track" aria-label="Predicted risk percentage meter">
+          <div class="modal-meter-fill" id="modal-meter-fill" style="width: 0%"></div>
+        </div>
+        <div class="modal-threshold-ticks">
+          <span>0% – 30%: LOW RISK</span>
+          <span>&gt;30% – 60%: MODERATE RISK</span>
+          <span>&gt;60% – 100%: HIGH RISK</span>
+        </div>
+      </div>
+
+      <div class="modal-explanation" id="modal-explanation"></div>
+
+      <div class="modal-drivers" id="modal-drivers-block">
+        <h3>Key Contributing Factors (SHAP Attribution)</h3>
+        <div class="drivers-list" id="modal-drivers-list"></div>
+      </div>
+
+      <div class="modal-disclaimer">
+        <strong>Important Medical Disclaimer:</strong> This score is a machine-learning screening estimate derived from a synthetic training distribution and is <strong>not</strong> a clinically calibrated diagnostic probability or confirmed cancer diagnosis. Clinical examination and biopsy/histopathology are mandatory.
+      </div>
+
+      <div class="modal-footer">
+        <span class="hint">Prediction Request ID: <code id="modal-request-id">-</code></span>
+        <div class="inline-actions">
+          <button type="button" class="btn btn-ghost" id="modal-close-btn">Close &amp; Continue Editing</button>
+          <button type="button" class="btn btn-primary" id="modal-new-btn">Perform Another Prediction</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="config.js"></script>
+  <script src="clinical-prediction.js"></script>
+</body>
+</html>

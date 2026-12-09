@@ -4,7 +4,7 @@
 3. `python train.py`   -> compares 5 models (5-fold CV), saves `model.joblib` + `metrics.json`
 4. `streamlit run app.py` -> clinic form -> risk score (%), band, top contributing factors
 
-Files: `features.py` (cleaning, shared by train+app), `train.py`, `predict.py`, `app.py`, `api_store.py`, `input_api.py`, `output_api.py`, `run_apis.py`, `website/` (new standalone HTML/CSS/JS frontend)
+Files: `features.py` (cleaning, shared by train+app), `train.py`, `predict.py`, `app.py`, `api_store.py`, `input_api.py`, `output_api.py`, `run_apis.py`, `website/` (`index.html` + `clinical-prediction.html` Supabase-integrated Clinical Risk Prediction module)
 Bands: LOW <35%, MODERATE 35-60%, HIGH >=60% (edit in `features.py`)
 NOTE: data is synthetic; the model reproduces the dataset's scoring pattern, not real clinical truth.
 
