@@ -57,6 +57,10 @@ services:
     runtime: static
     buildCommand: python3 website/build_config.py
     staticPublishPath: website
+    routes:
+      - type: rewrite
+        source: /
+        destination: /clinical-prediction.html
     envVars:
       - key: INPUT_API_URL
         fromService:
